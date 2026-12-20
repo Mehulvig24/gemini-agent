@@ -127,15 +127,16 @@ async function handleAsk(b) {
     // selecting the mode, which previously threw before logging — is logged and
     // screenshotted.
     const rec = { chat, mode, in_chars: b.prompt.length, attachments: (b.attachments || []).map(f => path.basename(f)), head: b.prompt.slice(0, 120) };
-    let page = null, phase = 'pre', retried = false;
+    // effMode can drop from deeper to everyday once (timeout fallback, below).
+    let page = null, phase = 'pre', retried = false, effMode = mode, fellBack = null;
     for (;;) try {
       phase = 'pre';
       if (b.new) { state.chats[chat] = undefined; if (currentChat === chat) currentChat = null; }
       page = await pageFor(chat);
       const entry = state.chats[chat] || { created: new Date().toISOString(), turns: 0 };
       // Mode is account-sticky in Gemini, so set it on every ask rather than trusting cache.
-      rec.mode_label = await P.selectMode(page, mode);
-      busyModel = rec.mode_label || mode;
+      rec.mode_label = await P.selectMode(page, effMode);
+      busyModel = (rec.mode_label || effMode) + (fellBack ? ' (fallback)' : '');
       const wait = lastSendAt + MIN_GAP_MS - Date.now();
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
       lastSendAt = Date.now();
@@ -143,15 +144,16 @@ async function handleAsk(b) {
       phase = 'send'; // from here on the prompt may have left: never auto-retry
       // Per-mode default: deeper ("Neon") can think silently for many minutes on large
       // inputs (a ~45 KB review timed out at the old shared 10 min), so it gets 25 min.
-      const timeoutMs = b.timeout_ms || (mode === 'deeper' ? 25 * 60_000 : 10 * 60_000);
+      // The fallback run ignores the caller's --timeout (sized for deeper) and uses 10 min.
+      const timeoutMs = fellBack ? 10 * 60_000 : (b.timeout_ms || (effMode === 'deeper' ? 25 * 60_000 : 10 * 60_000));
       const r = await P.send(page, b.prompt, { timeoutMs, shouldCancel: () => cancelCurrent });
-      entry.url = r.url; entry.turns++; entry.last_used = new Date().toISOString(); entry.mode = mode;
+      entry.url = r.url; entry.turns++; entry.last_used = new Date().toISOString(); entry.mode = effMode;
       state.chats[chat] = entry; saveState();
       const ms = { ...r.ms, total: Date.now() - t0 };
-      log({ ...rec, ok: true, out_chars: r.markdown.length, fallback: r.fallback, ms, ...(retried ? { healed: rec.healed } : {}) });
+      log({ ...rec, ok: true, out_chars: r.markdown.length, fallback: r.fallback, ms, ...(retried ? { healed: rec.healed } : {}), ...(fellBack ? { fell_back: fellBack } : {}) });
       // model_fallback non-null => Gemini answered with a DIFFERENT model than requested
       // (e.g. Neon overloaded). Callers comparing modes must treat such replies separately.
-      return { ok: true, chat, mode: rec.mode_label, model_fallback: r.fallback, turn: entry.turns, chat_url: r.url, reply: r.markdown, ms, ...(retried ? { healed: rec.healed } : {}) };
+      return { ok: true, chat, mode: rec.mode_label, model_fallback: r.fallback, turn: entry.turns, chat_url: r.url, reply: r.markdown, ms, ...(retried ? { healed: rec.healed } : {}), ...(fellBack ? { fell_back_from: fellBack } : {}) };
     } catch (e) {
       // Gemini's page changed under us before anything was sent: heal selectors, retry once.
       if (e.code === 'UI_CHANGED' && phase === 'pre' && !retried) {
@@ -160,6 +162,15 @@ async function handleAsk(b) {
         rec.healed = d.healed;
         if (d.ok) { busyModel = mode; continue; }
         e.message += ` (auto-heal failed: ${Object.entries(d.checks || {}).filter(([, v]) => v.status === 'broken').map(([k]) => k).join(', ') || d.error}; run gemini-agent inspect)`;
+      }
+      // deeper timed out (Neon can think silently past any limit): rerun the SAME ask once
+      // on everyday instead of returning nothing. A deliberate second send, in a fresh
+      // chat for --new asks. Opt out with no_fallback (--no-fallback).
+      if (e.code === 'TIMEOUT' && effMode === 'deeper' && !fellBack && !b.no_fallback) {
+        fellBack = { from: 'deeper', to: 'everyday', after_s: Math.round((Date.now() - t0) / 1000), partial_chars: (e.partial || '').length };
+        log({ ...rec, ok: false, code: 'TIMEOUT', error: e.message, fallback_to: 'everyday', ms: { total: Date.now() - t0 } });
+        effMode = 'everyday'; cancelCurrent = false;
+        continue;
       }
       // Every failure leaves evidence: a screenshot of the tab at the moment it failed,
       // overwritten each time (run/last_failure.png), path returned to the caller.

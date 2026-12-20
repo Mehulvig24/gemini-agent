@@ -26,6 +26,7 @@ USAGE
       --json           machine output: {ok, reply, chat, mode, turn, chat_url, ms}
       --timeout S      seconds before giving up (default: 600 everyday/auto, 1500 deeper);
                        Stop is clicked on timeout; any partial reply goes to --out
+      --no-fallback    if deeper times out, fail instead of rerunning once on everyday
       --force          ignore the post-refusal cooldown
   gemini-agent new [--chat NAME]     forget a thread (next ask starts a fresh chat)
   gemini-agent status                daemon, queue, cooldown, known chats
@@ -90,6 +91,7 @@ function parse(argv) {
     if (a === '-f' || a === '--file') o.files.push(val());
     else if (a === '--chat') o.chat = val();
     else if (a === '--task') o.task = val();
+    else if (a === '--no-fallback') o.noFallback = true;
     else if (a === '--mode') o.mode = val();
     else if (a === '--out') o.out = val();
     else if (a === '--timeout') o.timeout = +val();
@@ -175,13 +177,14 @@ async function buildPrompt(o) {
     if (!prompt) die('empty prompt (pass text, stdin, or -f FILE)', 2, o.json);
     if (o.mode && !['deeper', 'everyday', 'auto'].includes(o.mode)) die(`--mode must be deeper|everyday|auto`, 2, o.json);
     await ensureDaemon();
-    const r = await call('POST', '/ask', { prompt, attachments, task: o.task, chat: o.chat, mode: o.mode, new: !!o.new, force: !!o.force, timeout_ms: o.timeout ? o.timeout * 1000 : undefined });
+    const r = await call('POST', '/ask', { prompt, attachments, task: o.task, chat: o.chat, mode: o.mode, new: !!o.new, force: !!o.force, no_fallback: !!o.noFallback, timeout_ms: o.timeout ? o.timeout * 1000 : undefined });
     if (!r.ok) {
       if (r.partial && o.out) fs.writeFileSync(o.out, r.partial);
       const extra = { ...(r.retry_after_s ? { retry_after_s: r.retry_after_s } : {}), ...(r.screenshot ? { screenshot: r.screenshot } : {}) };
       die(`${r.code}: ${r.error}${r.screenshot && !o.json ? ` (screenshot: ${r.screenshot})` : ''}`, r.code, o.json, extra);
     }
     if (r.model_fallback) console.error(`gemini-agent: WARNING model fallback — ${r.model_fallback}`);
+    if (r.fell_back_from) console.error(`gemini-agent: WARNING deeper timed out after ${r.fell_back_from.after_s}s — answer below is from EVERYDAY (rerun automatically)`);
     if (o.out) fs.writeFileSync(o.out, r.reply + '\n');
     if (o.json) console.log(JSON.stringify(o.out ? { ...r, reply: undefined, out: o.out, chars: r.reply.length } : r));
     else if (o.out) console.log(`wrote ${r.reply.length} chars to ${o.out} (chat=${r.chat} turn=${r.turn} mode=${r.mode} ${Math.round(r.ms.total / 1000)}s)`);

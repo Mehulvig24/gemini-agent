@@ -16,7 +16,8 @@ session's context:**
 design decisions, anything needing project history it can't be sent, secrets/credentials.
 
 **How:** run it in the background (`run_in_background: true`) with `--out` to a scratch
-file and a short `--task`, keep working, then read the result. Default mode `everyday`
+file and a short `--task`, keep working, then read the result. For reviews, include a short
+"known decisions / intended behaviour" note so it doesn't flag design choices as bugs. Default mode `everyday`
 (~20s); use `--mode deeper` for security/payments/pre-merge reviews. **Always verify**
 Gemini's claims against the actual code before relaying or acting on them, and tell the
 user briefly that you delegated and what you checked. If it errors (signed out, refused,

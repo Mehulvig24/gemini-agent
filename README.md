@@ -100,7 +100,8 @@ gemini-agent ask --mode deeper --out /tmp/review.md --json -f payments.py "Pre-m
 | `--task TEXT` | label shown in the status line |
 | `--out PATH` | write the reply to a file |
 | `--json` | machine output `{ok, reply, chat, mode, turn, chat_url, ms, model_fallback}` |
-| `--timeout S` | give up after S seconds (default 600) |
+| `--timeout S` | give up after S seconds (default 600; deeper 1500) |
+| `--no-fallback` | if deeper times out, fail instead of rerunning once on everyday |
 
 Model codenames (Helium/Neon) rotate; modes are matched by their menu text, so that's fine.
 If Gemini is overloaded it may answer with another model — reported as `model_fallback`

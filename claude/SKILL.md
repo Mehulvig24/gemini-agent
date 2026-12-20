@@ -44,12 +44,18 @@ gemini-agent ask --chat review-auth "Write pytest cases for items 2 and 5."
 
   Always run `deeper` asks in the background. Default time limits: everyday 10 min,
   deeper 25 min. For very large deeper jobs (>~40 KB), raise it with `--timeout 2400`.
-  On timeout any partial reply is saved to `--out`, but deeper often thinks silently
-  before writing, so there may be nothing to save — rerun on `everyday` if needed.
+  If deeper times out, the tool **reruns the same ask once on everyday automatically**:
+  the `--json` result then has `fell_back_from` (and a stderr WARNING), so treat that
+  answer as an everyday-quality one. `--no-fallback` disables this.
 - `-f FILE` repeatable. Small totals (<30K chars) go inline; larger are uploaded as files.
 - `--json` → `{ok, reply, chat, mode, turn, chat_url, ms}`; with `--out` the reply is in the file.
 - Use a distinct `--chat` name per task; `--new` to start that thread fresh.
 - Pass `--task "<5-8 word description>"` — it's what the user sees in their status line while Gemini works.
+- **Send the design context Gemini can't see.** It only knows the files you attach, so it
+  will flag intended behaviour as bugs (e.g. assuming every component works like the one
+  file it was shown). Start review prompts with a short "Known decisions / intended
+  behaviour" list — 3–8 bullets of what's deliberate (and what's out of scope) — so it
+  reports real bugs, not design choices. Still verify everything it claims.
 - Vary prompts: identical prompts repeated in quick succession triggered refusals.
 - Check `model_fallback` in `--json` output (also a stderr WARNING): when non-null, Gemini
   was overloaded and answered with a different model than `--mode` asked for — weigh the
@@ -62,7 +68,7 @@ gemini-agent ask --chat review-auth "Write pytest cases for items 2 and 5."
 | 2 | usage / TOO_LONG / BAD_MODE | Fix the call (move bulk text into `-f`) |
 | 3 | SIGNED_OUT | Tell the user to run `gemini-agent login` (interactive) |
 | 4 | REFUSED / COOLDOWN | Don't retry now; `retry_after_s` says how long. Do the task yourself |
-| 5 | TIMEOUT | Retry once with a narrower task, or do it yourself |
+| 5 | TIMEOUT | (deeper already fell back to everyday once.) Retry with a narrower task, or do it yourself |
 | 6 | UI_CHANGED | Already auto-healed + retried once before failing. Follow "When Gemini's page changes" below |
 | 8 | CANCELLED | Stopped on request — don't retry |
 
