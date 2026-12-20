@@ -24,7 +24,8 @@ USAGE
       --mode M         everyday (default, ~20s) | deeper (thorough, 2-5 min) | auto
       --out PATH       also write the reply to PATH (stdout then prints only a summary)
       --json           machine output: {ok, reply, chat, mode, turn, chat_url, ms}
-      --timeout S      seconds before giving up (default 600); Stop is clicked on timeout
+      --timeout S      seconds before giving up (default: 600 everyday/auto, 1500 deeper);
+                       Stop is clicked on timeout; any partial reply goes to --out
       --force          ignore the post-refusal cooldown
   gemini-agent new [--chat NAME]     forget a thread (next ask starts a fresh chat)
   gemini-agent status                daemon, queue, cooldown, known chats

@@ -141,7 +141,10 @@ async function handleAsk(b) {
       lastSendAt = Date.now();
       if (b.attachments && b.attachments.length) await P.attachFiles(page, b.attachments);
       phase = 'send'; // from here on the prompt may have left: never auto-retry
-      const r = await P.send(page, b.prompt, { timeoutMs: b.timeout_ms || 600_000, shouldCancel: () => cancelCurrent });
+      // Per-mode default: deeper ("Neon") can think silently for many minutes on large
+      // inputs (a ~45 KB review timed out at the old shared 10 min), so it gets 25 min.
+      const timeoutMs = b.timeout_ms || (mode === 'deeper' ? 25 * 60_000 : 10 * 60_000);
+      const r = await P.send(page, b.prompt, { timeoutMs, shouldCancel: () => cancelCurrent });
       entry.url = r.url; entry.turns++; entry.last_used = new Date().toISOString(); entry.mode = mode;
       state.chats[chat] = entry; saveState();
       const ms = { ...r.ms, total: Date.now() - t0 };

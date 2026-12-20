@@ -42,7 +42,10 @@ gemini-agent ask --chat review-auth "Write pytest cases for items 2 and 5."
   | `--mode deeper` ("Neon") | 2–5 min, can think silently >2 min | Pre-merge review of auth/payments/security code, "find everything subtle", or when an everyday answer looks thin |
   | `--mode auto` | varies | Rarely needed |
 
-  Always run `deeper` asks in the background.
+  Always run `deeper` asks in the background. Default time limits: everyday 10 min,
+  deeper 25 min. For very large deeper jobs (>~40 KB), raise it with `--timeout 2400`.
+  On timeout any partial reply is saved to `--out`, but deeper often thinks silently
+  before writing, so there may be nothing to save — rerun on `everyday` if needed.
 - `-f FILE` repeatable. Small totals (<30K chars) go inline; larger are uploaded as files.
 - `--json` → `{ok, reply, chat, mode, turn, chat_url, ms}`; with `--out` the reply is in the file.
 - Use a distinct `--chat` name per task; `--new` to start that thread fresh.
