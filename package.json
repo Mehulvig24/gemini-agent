@@ -1,0 +1,13 @@
+{
+  "name": "gemini-agent",
+  "version": "1.0.0",
+  "description": "Use the Gemini web app (Education accounts) as a background worker for Claude Code",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "bin": { "gemini-agent": "cli.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "playwright": ">=1.66.1 <2"
+  }
+}

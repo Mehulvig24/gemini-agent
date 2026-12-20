@@ -1,0 +1,6 @@
+# Signed-in Google session (cookies) — NEVER commit
+profile/
+# Per-user runtime state: socket, chat permalinks, call log, screenshots, healed selectors
+run/
+node_modules/
+.DS_Store
